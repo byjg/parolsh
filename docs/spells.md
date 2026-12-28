@@ -207,6 +207,31 @@ spell job 1 · vs-install-mod vsinstrumentsredux_2.2.1.zip ended · exit 0 · 2:
   up as a job that does not end: ask the agent to stop it, then to fix the
   script.
 
+## In Claude Code and Codex, without Parolsh
+
+The server Parolsh gives its agent, `parolsh mcp --spells`, also works on its
+own, over stdio. Add it to an agent you use outside Parolsh, and it has the
+same spells:
+
+```bash
+claude mcp add --scope user parolsh-spells -- parolsh mcp --spells
+codex mcp add parolsh-spells -- parolsh mcp --spells
+```
+
+Any other MCP client takes the same: the command `parolsh`, with the arguments
+`mcp` and `--spells`. Parolsh does not need to be running.
+
+The tools are the same, and so are the files: a spell you save in one is in
+the others at once. What Parolsh adds around them is not there:
+
+- **The directory** is the one the client started the server in, not one a
+  `cd` moves.
+- **Nothing reports the end of a spell in the background.** The agent has to
+  check it with `spell_job`, and `cast_spell` tells it so. There is no alert,
+  and no `#jobs`.
+- **Closing the client stops the spells still running.**
+- `#cast` is a Parolsh command: ask in words instead.
+
 ## Where they come from
 
 Spells are read from your configuration directory only. A project's
