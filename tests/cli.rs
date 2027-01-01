@@ -674,8 +674,8 @@ fn a_tool_call_sent_already_finished_is_recorded_as_finished() {
     }
 }
 
-/// A tool call its turn left without an end, as when it is cancelled, does
-/// not run any more; one that runs since before the turn does.
+/// A tool call its turn left without an end, as when it is cancelled, is not
+/// shown as running any more; one that runs since before the turn still is.
 #[test]
 fn a_tool_call_ends_with_its_turn() {
     let output = raw_output(&["hang", "wait:1", "key:\\x03", "wait:2"]);

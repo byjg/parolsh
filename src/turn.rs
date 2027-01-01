@@ -255,7 +255,8 @@ impl Turn {
         audit.add_in(self.session, parolsh_event(failed(message)));
     }
 
-    /// The turn ended: the calls it started do not run any more.
+    /// Stops tracking the unfinished calls started during this turn: the agent
+    /// may never report how they ended.
     fn forget_calls(&self, agent: &AgentHandle) {
         agent.tool_calls(|calls| calls.end_turn(self.started));
     }
