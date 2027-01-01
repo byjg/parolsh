@@ -255,6 +255,11 @@ impl Turn {
         audit.add_in(self.session, parolsh_event(failed(message)));
     }
 
+    /// The turn ended: the calls it started do not run any more.
+    fn forget_calls(&self, agent: &AgentHandle) {
+        agent.tool_calls(|calls| calls.end_turn(self.started));
+    }
+
     /// In the background: records what the agent sent since the last call,
     /// without showing it, until it asks something or the turn ends.
     pub fn poll(&mut self, agent: &AgentHandle, audit: &mut Audit) -> Polled {
@@ -291,10 +296,12 @@ impl Turn {
                     let how = describe(reason);
                     let context = agent.activity().get().context;
                     self.end(audit, how, context.as_ref());
+                    self.forget_calls(agent);
                     return Polled::Ended(Ended::Finished(how));
                 }
                 Event::TurnFailed(id, message) if id == self.id => {
                     self.fail(audit, &message);
+                    self.forget_calls(agent);
                     return Polled::Ended(Ended::Failed(message));
                 }
                 Event::Error(message) => {
@@ -348,6 +355,7 @@ pub fn run(
         }));
     match follow(agent, &mut turn, display, audit, jobs) {
         Some(outcome) => {
+            turn.forget_calls(agent);
             let wrote = Wrote {
                 said: turn.said,
                 answer: turn.answer,

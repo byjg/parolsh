@@ -674,6 +674,26 @@ fn a_tool_call_sent_already_finished_is_recorded_as_finished() {
     }
 }
 
+/// A tool call its turn left without an end, as when it is cancelled, does
+/// not run any more; one that runs since before the turn does.
+#[test]
+fn a_tool_call_ends_with_its_turn() {
+    let output = raw_output(&["hang", "wait:1", "key:\\x03", "wait:2"]);
+    assert!(output.contains("Running: Hung ("), "{output:?}");
+    assert!(!output.contains("⚙ Hung"), "{output:?}");
+
+    let output = raw_output(&[
+        "later stay",
+        "wait:2",
+        "hang",
+        "wait:1",
+        "key:\\x03",
+        "wait:2",
+    ]);
+    let after = &output[output.rfind("(cancelled)").expect(&output)..];
+    assert!(after.contains("⚙ Stays · 0:0"), "{output:?}");
+}
+
 /// A permission request between turns takes the prompt, is answered, and
 /// the prompt comes back.
 #[test]

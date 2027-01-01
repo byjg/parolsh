@@ -303,6 +303,12 @@ impl ToolCalls {
         }
     }
 
+    /// Forgets the calls started since `turn`, when it ends: a cancelled turn
+    /// may not say how they ended.
+    pub fn end_turn(&mut self, turn: Instant) {
+        self.0.retain(|_, (_, _, started)| *started < turn);
+    }
+
     /// The calls not finished yet, the oldest first.
     pub fn running(&self) -> Vec<RunningCall> {
         let mut running: Vec<RunningCall> = self
