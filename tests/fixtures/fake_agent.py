@@ -38,6 +38,10 @@ The prompt is the text of the last block; earlier blocks are context.
          writes "chose:<option id>"
   later busy  the same, but its tool call "Run tests" is still running when
          the next message comes: it completes at the start of that turn
+  later done  the same, but its tool call "Already done" is completed from
+         the start: no update follows
+  done   sends a tool call "Edit a" completed from the start, and "Edit b"
+         failed from the start: no update follows
   bg     like Claude: titles the session "Fake background work", starts a
          background task (only for clients that ask for them, with JetBrains'
          AIR extension), replies "started" and ends the turn. The task ends
@@ -354,13 +358,21 @@ def prompt(request):
     elif text == "warn":
         print("fake warning", file=sys.stderr, flush=True)
         say(session_id, "warned")
-    elif text in ("later", "later perm", "later busy"):
+    elif text == "done":
+        for call, title, status in [("d1", "Edit a", "completed"), ("d2", "Edit b", "failed")]:
+            update({"sessionUpdate": "tool_call", "toolCallId": call, "title": title,
+                    "status": status})
+    elif text in ("later", "later perm", "later busy", "later done"):
         say(session_id, "started")
 
         def wake_up():
             if text == "later busy":
                 update({"sessionUpdate": "tool_call", "toolCallId": "b3", "title": "Run tests"})
                 running.append("b3")
+                return
+            if text == "later done":
+                update({"sessionUpdate": "tool_call", "toolCallId": "b4",
+                        "title": "Already done", "status": "completed"})
                 return
             send({"method": "session/update", "params": {"sessionId": session_id, "update": {
                 "sessionUpdate": "tool_call", "toolCallId": "b1", "title": "Read log"}}})
