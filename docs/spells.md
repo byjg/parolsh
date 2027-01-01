@@ -15,6 +15,12 @@ spells as an MCP server, `parolsh-spells`, the way it gets the
 [history](sessions.md#the-agent-can-search-the-history), so a spell works
 the same after `#agent <name>`, with agents that have no skills of their own.
 
+Think of Merlin. He doesn't reinvent a spell every time he needs it. He knows
+which spell to cast, when to cast it, and how to adapt it to the situation.
+That is the idea here: the agent brings the judgement, and the script brings
+the predictability. The agent adapts by choosing the spell and its arguments;
+once it is cast, the steps are the script's.
+
 ## Asking for one
 
 Say what you want. The agent finds the spell, works out its arguments from
@@ -46,6 +52,9 @@ A spell is a directory in `~/.config/parolsh/spells/` (or
     ├── spell.toml
     └── run.sh
 ```
+
+This example is simplified: a real one would also back up the world before it
+copies the mod.
 
 ```toml
 # spell.toml
