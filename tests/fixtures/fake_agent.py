@@ -42,7 +42,9 @@ The prompt is the text of the last block; earlier blocks are context.
          the next message comes: it completes at the start of that turn
   later done  the same, but its tool call "Already done" is completed from
          the start: no update follows
-  later stay  the same, but its tool call "Stays" never ends
+  later stay  leaves "Stays" running until "stuck finish" or "stuck fail"
+  stuck finish  like stuck, completes "Stays" after the user stops waiting
+  stuck fail  like stuck, fails "Stays" when the next prompt cancels again
   done   sends a tool call "Edit a" completed from the start, and "Edit b"
          failed from the start: no update follows
   bg     like Claude: titles the session "Fake background work", starts a
@@ -408,12 +410,25 @@ def prompt(request):
                                     for server in session.get("mcp", [])]))
     elif text.startswith("env "):
         say(session_id, os.environ.get(text[4:], "<unset>"))
-    elif text == "stuck":
+    elif text in ("stuck", "stuck finish", "stuck fail"):
         say(session_id, "working")
         cancels = 0
         while cancels < 2:
             if receive().get("method") == "session/cancel":
                 cancels += 1
+                if text == "stuck finish" and cancels == 1:
+                    # The test sends a second Ctrl+C after 1.5 s.
+                    time.sleep(2.5)
+                    update({"sessionUpdate": "tool_call_update", "toolCallId": "b5",
+                            "status": "completed"})
+                    break
+                elif text == "stuck fail" and cancels == 2:
+                    update({"sessionUpdate": "tool_call", "toolCallId": "ignored",
+                            "title": "Abandoned work"})
+                    update({"sessionUpdate": "tool_call_update", "toolCallId": "b5",
+                            "title": "Ignored rename"})
+                    update({"sessionUpdate": "tool_call_update", "toolCallId": "b5",
+                            "status": "failed"})
         stop_reason = "cancelled"
     elif text == "stream":
         while True:

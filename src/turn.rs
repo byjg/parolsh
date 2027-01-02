@@ -327,7 +327,8 @@ impl Turn {
 ///
 /// Ctrl+C asks the agent to cancel. If it does not confirm within
 /// `CANCEL_GRACE`, or on a second Ctrl+C, the turn ends on Parolsh's side and
-/// the agent keeps running: its late events are dropped.
+/// the agent keeps running: its late output is ignored, but earlier tool
+/// calls can still finish.
 ///
 /// Ctrl+Z leaves the turn running and returns it, to go on in the
 /// background.
@@ -453,7 +454,8 @@ fn follow(
         };
 
         out.heard();
-        // Until an abandoned turn ends, what arrives is still its own.
+        // An earlier call can finish while we wait for an abandoned turn.
+        // Terminal updates only affect calls we still track.
         let stale = agent.abandoned().is_some();
         match event {
             Event::TurnEnd(id, _) | Event::TurnFailed(id, _) if !agent.ended(id) => {
@@ -464,7 +466,7 @@ fn follow(
             Event::Text(_)
             | Event::Thought(_)
             | Event::Tool { .. }
-            | Event::ToolUpdate { .. }
+            | Event::ToolUpdate { finished: None, .. }
             | Event::Plan { .. }
                 if stale => {}
             // Dropping the reply cancels the request.
@@ -846,7 +848,8 @@ pub fn watch(
             }
         };
         heard = Instant::now();
-        // Until an abandoned turn ends, what arrives is still its own.
+        // An earlier call can finish while we wait for an abandoned turn.
+        // Terminal updates only affect calls we still track.
         let stale = agent.abandoned().is_some();
         match event {
             Event::TurnEnd(id, _) | Event::TurnFailed(id, _) => {
@@ -855,7 +858,7 @@ pub fn watch(
             // Dropping the reply cancels the request.
             Event::Text(_)
             | Event::Tool { .. }
-            | Event::ToolUpdate { .. }
+            | Event::ToolUpdate { finished: None, .. }
             | Event::Permission { .. }
             | Event::Form { .. }
                 if stale => {}
