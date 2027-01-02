@@ -791,7 +791,7 @@ impl AgentHandle {
     }
 
     /// Stops waiting for `turn`: the agent did not confirm its cancel. Its
-    /// events are dropped until it ends.
+    /// output is ignored, but earlier tool calls can still finish.
     pub fn abandon(&self, turn: TurnId) {
         self.abandoned.store(turn, Ordering::SeqCst);
     }

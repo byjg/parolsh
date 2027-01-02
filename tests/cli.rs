@@ -694,6 +694,47 @@ fn a_tool_call_ends_with_its_turn() {
     assert!(after.contains("⚙ Stays · 0:0"), "{output:?}");
 }
 
+/// While the prompt is back, an earlier call can finish before the abandoned
+/// turn acknowledges cancellation.
+#[test]
+fn a_call_finishes_at_the_prompt_during_an_abandoned_turn() {
+    let output = raw_output(&[
+        "later stay",
+        "stuck finish",
+        "key:\\x03",
+        "key:\\x03",
+        "wait:2",
+        "#audit",
+    ]);
+    let (before, after) = output
+        .split_once("(cancelled — the agent did not confirm)")
+        .expect(&output);
+    assert!(before.contains("⚙ Stays"), "{before:?}");
+    assert!(after.contains("Stays · completed"), "{after:?}");
+    assert!(!after.contains("⚙ Stays"), "{after:?}");
+}
+
+/// Sending the next message cancels the abandoned turn again. Only the
+/// earlier call's final status should get through while we wait.
+#[test]
+fn a_call_fails_while_the_next_turn_waits_for_an_abandoned_turn() {
+    let output = raw_output(&[
+        "later stay",
+        "stuck fail",
+        "key:\\x03",
+        "key:\\x03",
+        "done",
+        "#audit",
+    ]);
+    assert!(!output.contains("Abandoned work"), "{output:?}");
+    assert!(!output.contains("Ignored rename"), "{output:?}");
+    let (_, after) = output
+        .split_once("(cancelled — the agent did not confirm)")
+        .expect(&output);
+    assert!(after.contains("Stays · failed"), "{after:?}");
+    assert!(!after.contains("⚙ Stays"), "{after:?}");
+}
+
 /// A permission request between turns takes the prompt, is answered, and
 /// the prompt comes back.
 #[test]
