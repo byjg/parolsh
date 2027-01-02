@@ -648,6 +648,16 @@ fn a_tool_call_started_between_turns_finishes_in_the_next_turn() {
     assert!(audit.contains("AGENT    Run tests · completed"), "{audit}");
 }
 
+/// A tool call the agent runs between turns is on the right of the prompt,
+/// with its time; a message sent meanwhile starts its turn showing it.
+#[test]
+fn a_tool_call_running_between_turns_is_shown() {
+    let output = raw_output(&["later busy", "wait:2", "hello"]);
+
+    assert!(output.contains("⚙ Run tests · 0:0"), "{output:?}");
+    assert!(output.contains("Running: Run tests ("), "{output:?}");
+}
+
 /// A tool call may come completed or failed from the start, with no update
 /// after it: that is how it ended.
 #[test]
@@ -662,6 +672,26 @@ fn a_tool_call_sent_already_finished_is_recorded_as_finished() {
     ] {
         assert_eq!(audit.matches(line).count(), 1, "{line}\n{audit}");
     }
+}
+
+/// A tool call its turn left without an end, as when it is cancelled, is not
+/// shown as running any more; one that runs since before the turn still is.
+#[test]
+fn a_tool_call_ends_with_its_turn() {
+    let output = raw_output(&["hang", "wait:1", "key:\\x03", "wait:2"]);
+    assert!(output.contains("Running: Hung ("), "{output:?}");
+    assert!(!output.contains("⚙ Hung"), "{output:?}");
+
+    let output = raw_output(&[
+        "later stay",
+        "wait:2",
+        "hang",
+        "wait:1",
+        "key:\\x03",
+        "wait:2",
+    ]);
+    let after = &output[output.rfind("(cancelled)").expect(&output)..];
+    assert!(after.contains("⚙ Stays · 0:0"), "{output:?}");
 }
 
 /// A permission request between turns takes the prompt, is answered, and

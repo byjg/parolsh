@@ -21,6 +21,8 @@ Prompts:
 
 The prompt is the text of the last block; earlier blocks are context.
   slow   replies "working" and waits for session/cancel
+  hang   starts a tool call "Hung" and waits for session/cancel: the turn
+         ends without a word on the call
   stuck  replies "working", ignores the first session/cancel and ends on the
          second, like an agent blocked in an API call
   stream sends a text chunk every 20 ms until session/cancel
@@ -40,6 +42,7 @@ The prompt is the text of the last block; earlier blocks are context.
          the next message comes: it completes at the start of that turn
   later done  the same, but its tool call "Already done" is completed from
          the start: no update follows
+  later stay  the same, but its tool call "Stays" never ends
   done   sends a tool call "Edit a" completed from the start, and "Edit b"
          failed from the start: no update follows
   bg     like Claude: titles the session "Fake background work", starts a
@@ -362,13 +365,16 @@ def prompt(request):
         for call, title, status in [("d1", "Edit a", "completed"), ("d2", "Edit b", "failed")]:
             update({"sessionUpdate": "tool_call", "toolCallId": call, "title": title,
                     "status": status})
-    elif text in ("later", "later perm", "later busy", "later done"):
+    elif text in ("later", "later perm", "later busy", "later done", "later stay"):
         say(session_id, "started")
 
         def wake_up():
             if text == "later busy":
                 update({"sessionUpdate": "tool_call", "toolCallId": "b3", "title": "Run tests"})
                 running.append("b3")
+                return
+            if text == "later stay":
+                update({"sessionUpdate": "tool_call", "toolCallId": "b5", "title": "Stays"})
                 return
             if text == "later done":
                 update({"sessionUpdate": "tool_call", "toolCallId": "b4",
@@ -416,6 +422,11 @@ def prompt(request):
             if ready and receive().get("method") == "session/cancel":
                 stop_reason = "cancelled"
                 break
+    elif text == "hang":
+        update({"sessionUpdate": "tool_call", "toolCallId": "h1", "title": "Hung"})
+        while receive().get("method") != "session/cancel":
+            pass
+        stop_reason = "cancelled"
     elif text == "slow":
         say(session_id, "working")
         while True:
