@@ -638,6 +638,32 @@ fn the_agent_is_heard_between_turns() {
     assert!(audit.contains("AGENT    Read log"), "{audit}");
 }
 
+/// A tool call the agent started between turns, still running when the next
+/// message is sent, is recorded as finished when it ends in that turn.
+#[test]
+fn a_tool_call_started_between_turns_finishes_in_the_next_turn() {
+    let screen = with_fake_agent("", &["later busy", "wait:2", "hello", "#audit"]);
+
+    let audit = &screen[screen.rfind("#audit").unwrap()..];
+    assert!(audit.contains("AGENT    Run tests · completed"), "{audit}");
+}
+
+/// A tool call may come completed or failed from the start, with no update
+/// after it: that is how it ended.
+#[test]
+fn a_tool_call_sent_already_finished_is_recorded_as_finished() {
+    let screen = with_fake_agent("", &["done", "later done", "wait:2", "#audit"]);
+
+    let audit = &screen[screen.rfind("#audit").unwrap()..];
+    for line in [
+        "AGENT    Edit a · completed",
+        "AGENT    Edit b · failed",
+        "AGENT    Already done · completed",
+    ] {
+        assert_eq!(audit.matches(line).count(), 1, "{line}\n{audit}");
+    }
+}
+
 /// A permission request between turns takes the prompt, is answered, and
 /// the prompt comes back.
 #[test]

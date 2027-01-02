@@ -28,6 +28,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc as tokio_mpsc, oneshot};
 
+use crate::audit::ToolCalls;
 use crate::config::{self, OptionValue};
 use crate::form::{self, Answers, Form};
 use std::collections::BTreeMap;
@@ -643,6 +644,8 @@ pub struct AgentHandle {
     /// The last turn Parolsh stopped waiting for, while the agent has not
     /// ended it yet; 0 for none (turns start at 1).
     abandoned: AtomicU64,
+    /// Its tool calls not finished yet, whichever view shows them.
+    tool_calls: Mutex<ToolCalls>,
 }
 
 impl AgentHandle {
@@ -732,7 +735,16 @@ impl AgentHandle {
             thread: Some(thread),
             last_turn: AtomicU64::new(0),
             abandoned: AtomicU64::new(0),
+            tool_calls: Mutex::default(),
         }
+    }
+
+    /// Its tool calls not finished yet: a call started between turns may
+    /// finish in a turn, or the other way.
+    pub fn tool_calls(&self) -> std::sync::MutexGuard<'_, ToolCalls> {
+        self.tool_calls
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// The modes of the current session, once the agent reported them.
@@ -1374,11 +1386,7 @@ fn replayed(state: &mut SessionState, update: &SessionUpdate) -> bool {
                     .and_then(|kind| kind.as_str().map(str::to_string))
                     .unwrap_or_default(),
                 files: call.locations.iter().map(|at| at.path.clone()).collect(),
-                finished: match call.status {
-                    ToolCallStatus::Completed => Some(true),
-                    ToolCallStatus::Failed => Some(false),
-                    _ => None,
-                },
+                finished: tool_finished(call.status),
             });
         }
         SessionUpdate::ToolCallUpdate(update) => {
@@ -1396,10 +1404,8 @@ fn replayed(state: &mut SessionState, update: &SessionUpdate) -> bool {
                 if let Some(new) = &update.fields.title {
                     *title = new.clone();
                 }
-                match update.fields.status {
-                    Some(ToolCallStatus::Completed) => *finished = Some(true),
-                    Some(ToolCallStatus::Failed) => *finished = Some(false),
-                    _ => {}
+                if let Some(ended) = update.fields.status.and_then(tool_finished) {
+                    *finished = Some(ended);
                 }
             }
         }
@@ -1668,6 +1674,7 @@ fn forward(events: &mpsc::Sender<Event>, shared: &Shared, update: SessionUpdate)
     {
         return;
     }
+    let mut ended = None;
     let event = match update {
         SessionUpdate::CurrentModeUpdate(update) => {
             if let Ok(mut state) = shared.lock()
@@ -1820,27 +1827,33 @@ fn forward(events: &mpsc::Sender<Event>, shared: &Shared, update: SessionUpdate)
             content: ContentBlock::Text(text),
             ..
         }) => Event::Thought(text.text),
-        SessionUpdate::ToolCall(call) => Event::Tool {
-            id: call.tool_call_id.to_string(),
-            title: call.title,
-            kind: serde_json::to_value(call.kind)
-                .ok()
-                .and_then(|kind| kind.as_str().map(str::to_string))
-                .unwrap_or_default(),
-            files: call
-                .locations
-                .into_iter()
-                .map(|location| location.path)
-                .collect(),
-        },
+        SessionUpdate::ToolCall(call) => {
+            let id = call.tool_call_id.to_string();
+            let finished = tool_finished(call.status);
+            // It may come already finished, with no update after it.
+            ended = finished.map(|_| Event::ToolUpdate {
+                id: id.clone(),
+                title: None,
+                finished,
+            });
+            Event::Tool {
+                id,
+                title: call.title,
+                kind: serde_json::to_value(call.kind)
+                    .ok()
+                    .and_then(|kind| kind.as_str().map(str::to_string))
+                    .unwrap_or_default(),
+                files: call
+                    .locations
+                    .into_iter()
+                    .map(|location| location.path)
+                    .collect(),
+            }
+        }
         SessionUpdate::ToolCallUpdate(update) => Event::ToolUpdate {
             id: update.tool_call_id.to_string(),
             title: update.fields.title,
-            finished: match update.fields.status {
-                Some(ToolCallStatus::Completed) => Some(true),
-                Some(ToolCallStatus::Failed) => Some(false),
-                _ => None,
-            },
+            finished: update.fields.status.and_then(tool_finished),
         },
         SessionUpdate::Plan(plan) => {
             let total = plan.entries.len();
@@ -1865,6 +1878,18 @@ fn forward(events: &mpsc::Sender<Event>, shared: &Shared, update: SessionUpdate)
         return;
     }
     let _ = events.send(event);
+    if let Some(ended) = ended {
+        let _ = events.send(ended);
+    }
+}
+
+/// How a tool call ended; `None` while it has not.
+fn tool_finished(status: ToolCallStatus) -> Option<bool> {
+    match status {
+        ToolCallStatus::Completed => Some(true),
+        ToolCallStatus::Failed => Some(false),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
